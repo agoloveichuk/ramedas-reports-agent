@@ -313,15 +313,73 @@ class StorageMonitoringAndConnectorsTests(unittest.TestCase):
                 / "2026-11-17_Контрольна_порція_food_cls_01.jpg"
             )
             expected_far = (
-                settings.storage_root
-                / "unmatched"
+                out_dir
+                / "Щоденні документи"
+                / "_Контрольні порції"
                 / "2026-11-18"
-                / "Контрольна порція"
                 / "2026-11-18_Контрольна_порція_food_far_01.jpg"
             )
             self.assertTrue(expected_act.exists())
             self.assertTrue(expected_close.exists())
             self.assertTrue(expected_far.exists())
+
+            # Додатково перевіряємо _Нерозпізнані документи та _На перевірку всередині REPORTS_OUTPUT_DIR
+            f_unmatched_doc = viber_dir / "doc_unmatched_01.jpg"
+            Image.new("RGB", (16, 16), color=(50, 50, 50)).save(f_unmatched_doc)
+            saved_unm = pipeline.storage.save_item(
+                IncomingMediaItem(
+                    media_id="doc_unmatched_01",
+                    file_path=f_unmatched_doc,
+                    file_sha256="s4",
+                    created_at=recv,
+                ),
+                VisionAnalysisResult(
+                    is_report=True,
+                    document_type="daily_report",
+                    document_date="2026-11-18",
+                    confidence=0.9,
+                ),
+                None,
+            )
+            self.assertEqual(
+                saved_unm,
+                out_dir
+                / "Щоденні документи"
+                / "_Нерозпізнані документи"
+                / "2026-11-18"
+                / "2026-11-18_Щоденний_звіт_unmatched_01.jpg",
+            )
+            self.assertTrue(saved_unm.exists())
+
+            f_review_doc = viber_dir / "doc_review_01.jpg"
+            Image.new("RGB", (16, 16), color=(70, 70, 70)).save(f_review_doc)
+            saved_rev = pipeline.storage.save_item(
+                IncomingMediaItem(
+                    media_id="doc_review_01",
+                    file_path=f_review_doc,
+                    file_sha256="s5",
+                    created_at=recv,
+                ),
+                VisionAnalysisResult(
+                    is_report=True,
+                    document_type="act",
+                    document_date="2026-11-18",
+                    confidence=0.65,
+                ),
+                FacilityMatch(
+                    facility_id="FAC-0061",
+                    canonical_name="Карасинський ліцей",
+                    region="Камінь-Каширський район",
+                    score=0.70,
+                    needs_review=True,
+                    match_reason="low_conf",
+                ),
+            )
+            self.assertEqual(
+                saved_rev.parent,
+                out_dir / "Щоденні документи" / "_На перевірку" / "2026-11-18",
+            )
+            self.assertTrue(saved_rev.exists())
 
             with sqlite3.connect(pipeline.storage.db_path) as conn:
                 row = conn.execute(

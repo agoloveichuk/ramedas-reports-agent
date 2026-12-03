@@ -188,14 +188,22 @@ class ReportStorage:
         self.document_date_max_age_days = max(1, document_date_max_age_days)
         self.reports_root = reports_output_dir or (storage_root / "reports")
         self.reports_dir = self.reports_root / "Щоденні документи"
-        self.needs_review_dir = storage_root / "needs_review"
-        self.unmatched_dir = storage_root / "unmatched"
+        self.needs_review_dir = self.reports_dir / "_На перевірку"
+        self.unmatched_dir = self.reports_dir / "_Нерозпізнані документи"
+        self.unmatched_food_dir = self.reports_dir / "_Контрольні порції"
         self.ignored_dir = storage_root / "ignored_non_reports"
         self.db_path = storage_root / "state.db"
 
-        local_dirs = [self.storage_root, self.needs_review_dir, self.unmatched_dir]
+        local_dirs = [self.storage_root]
         if reports_output_dir is None:
-            local_dirs.append(self.reports_dir)
+            local_dirs.extend(
+                [
+                    self.reports_dir,
+                    self.needs_review_dir,
+                    self.unmatched_dir,
+                    self.unmatched_food_dir,
+                ]
+            )
         for directory in local_dirs:
             directory.mkdir(parents=True, exist_ok=True)
 
@@ -1011,12 +1019,14 @@ class ReportStorage:
             )
             filename = f"REVIEW_{cand_prefix}_{doc_label}_{short_id}{ext}"
             target_dir = self.needs_review_dir / doc_date_str
+        elif vision.document_type == "food_photo":
+            status = "unmatched"
+            filename = f"{doc_date_str}_{doc_label}_{short_id}{ext}"
+            target_dir = self.unmatched_food_dir / doc_date_str
         else:
             status = "unmatched"
             filename = f"{doc_date_str}_{doc_label}_{short_id}{ext}"
             target_dir = self.unmatched_dir / doc_date_str
-            if vision.document_type == "food_photo":
-                target_dir = target_dir / "Контрольна порція"
 
         if copy_files:
             # Якщо файл уже був збережений раніше в іншу папку (наприклад, до консенсусу пакета), прибираємо стару копію
